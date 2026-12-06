@@ -144,7 +144,7 @@ header {
 
 .stats {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 15px;
     margin-bottom: 22px;
 }
@@ -504,6 +504,7 @@ footer span {
 
     .stats {
         gap: 8px;
+        grid-template-columns: repeat(2, 1fr);
     }
 
     .stat-card {
@@ -572,6 +573,7 @@ footer span {
 <!-- Live Statistics -->
 
 <section class="stats" id="liveStats">
+    
 
     <div class="stat-card">
         <div class="stat-label">BEST REACTION</div>
@@ -587,6 +589,11 @@ footer span {
         <div class="stat-label">FALSE CLICKS</div>
         <div class="stat-value" id="falseClicks">0</div>
     </div>
+
+    <div class="stat-card">
+    <div class="stat-label">ALL-TIME BEST</div>
+    <div class="stat-value" id="personalBest">—</div>
+</div>
 
 </section>
 
@@ -609,7 +616,7 @@ footer span {
             <span></span>
         </div>
 
-        <div class="reaction-area" id="reactionArea">
+        <div class="reaction-area" id="reactionArea"  role="button"  tabindex="0" aria-label="Reaction test area. Wait for the green signal, then activate this area as quickly as possible.">
 
             <div class="reaction-icon" id="reactionIcon">🎯</div>
 
@@ -670,6 +677,11 @@ footer span {
             <h3 id="finalFalse">0</h3>
         </div>
 
+        <div class="result-box">
+    <small>All-Time Personal Best</small>
+    <h3 id="finalPersonalBest">—</h3>
+</div>
+
     </div>
 
     <div class="attempts">
@@ -691,329 +703,8 @@ footer span {
 
 </div>
 
-<script>
+<script src="app.js" defer></script>
 
-const TOTAL_ROUNDS = 5;
-
-let state = "idle";
-let round = 0;
-let falseClicks = 0;
-let reactionTimes = [];
-let attempts = [];
-
-let startTime = 0;
-let delayTimer = null;
-let nextTimer = null;
-
-const area = document.getElementById("reactionArea");
-const title = document.getElementById("reactionTitle");
-const description = document.getElementById("reactionText");
-const icon = document.getElementById("reactionIcon");
-
-const startBtn = document.getElementById("startBtn");
-const restartBtn = document.getElementById("restartBtn");
-
-const progress = document.querySelectorAll("#progress span");
-
-// Update live statistics
-
-function updateStats() {
-
-    const best = reactionTimes.length
-        ? Math.min(...reactionTimes)
-        : null;
-
-    const avg = reactionTimes.length
-        ? Math.round(
-            reactionTimes.reduce((a, b) => a + b, 0) /
-            reactionTimes.length
-        )
-        : null;
-
-    document.getElementById("best").textContent =
-        best !== null ? best + " ms" : "—";
-
-    document.getElementById("average").textContent =
-        avg !== null ? avg + " ms" : "—";
-
-    document.getElementById("falseClicks").textContent =
-        falseClicks;
-}
-
-// Update game display
-
-function setDisplay(mode, heading, text, emoji) {
-
-    area.className = "reaction-area " + mode;
-
-    title.textContent = heading;
-    description.textContent = text;
-    icon.textContent = emoji;
-}
-
-// Reset test
-
-function resetTest() {
-
-    clearTimeout(delayTimer);
-    clearTimeout(nextTimer);
-
-    round = 0;
-    falseClicks = 0;
-    reactionTimes = [];
-    attempts = [];
-
-    state = "idle";
-
-    progress.forEach(bar => {
-        bar.className = "";
-    });
-
-    updateStats();
-
-    document.getElementById("round").textContent =
-        "ATTEMPT 0 / " + TOTAL_ROUNDS;
-
-    document.getElementById("gameScreen").classList.remove("hidden");
-    document.getElementById("resultsScreen").classList.remove("show");
-
-    startBtn.classList.remove("hidden");
-
-    setDisplay(
-        "",
-        "Ready to test?",
-        "Press the start button to begin your challenge.",
-        "🎯"
-    );
-}
-
-// Start test
-
-function startTest() {
-
-    resetTest();
-
-    startBtn.classList.add("hidden");
-
-    nextRound();
-}
-
-// Start individual round
-
-function nextRound() {
-
-    if (round >= TOTAL_ROUNDS) {
-        showResults();
-        return;
-    }
-
-    round++;
-
-    state = "waiting";
-
-    document.getElementById("round").textContent =
-        `ATTEMPT ${round} / ${TOTAL_ROUNDS}`;
-
-    setDisplay(
-        "waiting",
-        "Wait for green...",
-        "Stay focused. Don't click too early!",
-        "🔴"
-    );
-
-    // Random delay between 1.5 and 4.5 seconds
-
-    const randomDelay = Math.floor(
-        Math.random() * 3000 + 1500
-    );
-
-    delayTimer = setTimeout(() => {
-
-        if (state !== "waiting") return;
-
-        state = "go";
-
-        setDisplay(
-            "go",
-            "CLICK NOW!",
-            "React as quickly as possible!",
-            "🟢"
-        );
-
-        startTime = performance.now();
-
-    }, randomDelay);
-
-}
-
-// Handle click
-
-function handleReaction() {
-
-    if (state === "waiting") {
-
-        // False start
-
-        clearTimeout(delayTimer);
-
-        falseClicks++;
-
-        attempts.push({
-            number: round,
-            time: null,
-            false: true
-        });
-
-        progress[round - 1].classList.add("failed");
-
-        state = "feedback";
-
-        updateStats();
-
-        setDisplay(
-            "waiting",
-            "Too early!",
-            "You clicked before the signal. Let's try again.",
-            "⚠️"
-        );
-
-        nextTimer = setTimeout(nextRound, 1100);
-
-        return;
-    }
-
-    if (state === "go") {
-
-        // Calculate reaction time
-
-        const reactionTime = Math.round(
-            performance.now() - startTime
-        );
-
-        reactionTimes.push(reactionTime);
-
-        attempts.push({
-            number: round,
-            time: reactionTime,
-            false: false
-        });
-
-        progress[round - 1].classList.add("done");
-
-        state = "feedback";
-
-        updateStats();
-
-        setDisplay(
-            "finished",
-            reactionTime + " ms",
-            "Reaction recorded! Get ready for the next round.",
-            "⚡"
-        );
-
-        nextTimer = setTimeout(nextRound, 1300);
-    }
-
-}
-
-// Show final results
-
-function showResults() {
-
-    state = "finished";
-
-    document.getElementById("gameScreen").classList.add("hidden");
-
-    document.getElementById("resultsScreen").classList.add("show");
-
-    const best = reactionTimes.length
-        ? Math.min(...reactionTimes)
-        : null;
-
-    const avg = reactionTimes.length
-        ? Math.round(
-            reactionTimes.reduce((a, b) => a + b, 0) /
-            reactionTimes.length
-        )
-        : null;
-
-    document.getElementById("finalBest").textContent =
-        best !== null ? best + " ms" : "N/A";
-
-    document.getElementById("finalAverage").textContent =
-        avg !== null ? avg + " ms" : "N/A";
-
-    document.getElementById("successful").textContent =
-        reactionTimes.length + " / " + TOTAL_ROUNDS;
-
-    document.getElementById("finalFalse").textContent =
-        falseClicks;
-
-    const list = document.getElementById("attemptList");
-
-    list.innerHTML = "";
-
-    attempts.forEach(attempt => {
-
-        const row = document.createElement("div");
-
-        row.className = "attempt-row";
-
-        const name = document.createElement("span");
-        name.className = "attempt-name";
-        name.textContent = "Attempt " + attempt.number;
-
-        const result = document.createElement("span");
-
-        if (attempt.false) {
-
-            result.className = "attempt-time fail";
-            result.textContent = "False Start";
-
-        } else {
-
-            result.className = "attempt-time";
-            result.textContent = attempt.time + " ms";
-
-        }
-
-        row.appendChild(name);
-        row.appendChild(result);
-
-        list.appendChild(row);
-
-    });
-
-}
-
-// Events
-
-startBtn.addEventListener("click", startTest);
-
-restartBtn.addEventListener("click", startTest);
-
-area.addEventListener("click", handleReaction);
-
-// Spacebar support
-
-document.addEventListener("keydown", (event) => {
-
-    if (event.code !== "Space" || event.repeat) return;
-
-    if (
-        document.getElementById("resultsScreen")
-        .classList.contains("show")
-    ) return;
-
-    if (state === "idle") return;
-
-    event.preventDefault();
-
-    handleReaction();
-
-});
-
-</script>
 
 </body>
 </html>
