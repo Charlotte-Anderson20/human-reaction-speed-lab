@@ -573,26 +573,56 @@ function showResults() {
 // Mouse and touch interaction
 if (elements.area) {
     elements.area.addEventListener("click", handleReaction);
-
-    // Keyboard activation
-    elements.area.addEventListener("keydown", event => {
-        if (event.repeat) return;
-
-        if (
-            event.code === "Space" ||
-            event.code === "Enter"
-        ) {
-            event.preventDefault();
-            handleReaction();
-        }
-    });
 }
 
-// Start and restart buttons
+// Global keyboard interaction
+document.addEventListener("keydown", event => {
+
+    // Only handle keyboard input during an active test.
+    const isActive =
+        gameState.status === "waiting" ||
+        gameState.status === "go";
+
+    if (!isActive) return;
+
+    // Ignore repeated key events.
+    if (event.repeat) return;
+
+    // Only accept Space and Enter.
+    if (
+        event.code !== "Space" &&
+        event.code !== "Enter"
+    ) {
+        return;
+    }
+
+    // Don't interfere with typing or other interactive controls.
+    const target = event.target;
+
+    if (
+        target instanceof HTMLElement &&
+        (
+            target.isContentEditable ||
+            target.matches(
+                "input, textarea, select, button, a, [role='textbox']"
+            )
+        )
+    ) {
+        return;
+    }
+
+    // Prevent Space from scrolling the page.
+    event.preventDefault();
+
+    handleReaction();
+});
+
+// Start button
 if (elements.startBtn) {
     elements.startBtn.addEventListener("click", startTest);
 }
 
+// Restart button
 if (elements.restartBtn) {
     elements.restartBtn.addEventListener("click", startTest);
 }
