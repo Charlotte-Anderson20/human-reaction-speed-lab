@@ -8,7 +8,8 @@ const CONFIG = {
     minDelay: 1500,
     maxDelay: 4500,
     nextRoundDelay: 1300,
-    storageKey: "reactionLabRecords"
+    storageKey: "reactionLabRecords",
+    maxSavedRecords: 10
 };
 
 
@@ -29,9 +30,10 @@ let gameState = createInitialState();
 
 let delayTimer = null;
 let nextTimer = null;
+let sessionSaved = false;
 
 
-/* 3. STATE / CALCULATION LOGIC  Independent of DOM rendering  */
+/* 3. STATE & CALCULATION LOGIC */
 
 function calculateStats(times) {
     if (!times.length) {
@@ -44,15 +46,19 @@ function calculateStats(times) {
 
     return {
         best: Math.min(...times),
+
         average: Math.round(
-            times.reduce((sum, time) => sum + time, 0) / times.length
+            times.reduce((sum, time) => sum + time, 0) /
+            times.length
         ),
+
         successful: times.length
     };
 }
 
 function startSession() {
     gameState = createInitialState();
+    sessionSaved = false;
 }
 
 function startAttempt() {
@@ -101,10 +107,12 @@ function recordReaction() {
     gameState = {
         ...gameState,
         status: "feedback",
+
         reactionTimes: [
             ...gameState.reactionTimes,
             reactionTime
         ],
+
         attempts: [
             ...gameState.attempts,
             {
@@ -132,10 +140,12 @@ function loadRecords() {
         if (!Array.isArray(records)) return [];
 
         return records.filter(record =>
+            record &&
             Number.isFinite(record.best) &&
             Number.isFinite(record.average) &&
             Number.isFinite(record.falseClicks) &&
-            Number.isFinite(record.successful)
+            Number.isFinite(record.successful) &&
+            typeof record.date === "string"
         );
 
     } catch (error) {
@@ -147,6 +157,8 @@ function loadRecords() {
 let savedRecords = loadRecords();
 
 function saveSessionRecord() {
+    if (sessionSaved) return;
+
     const stats = calculateStats(gameState.reactionTimes);
 
     if (!stats.successful) return;
@@ -164,14 +176,17 @@ function saveSessionRecord() {
         ...savedRecords,
         newRecord
     ]
-    .sort((a, b) => a.best - b.best)
-    .slice(0, 10);
+        .sort((a, b) => a.best - b.best)
+        .slice(0, CONFIG.maxSavedRecords);
 
     try {
         localStorage.setItem(
             CONFIG.storageKey,
             JSON.stringify(savedRecords)
         );
+
+        sessionSaved = true;
+
     } catch (error) {
         console.warn("Unable to save records:", error);
     }
@@ -186,7 +201,7 @@ function getPersonalBest() {
 }
 
 
-/*  5. DOM ELEMENTS */
+/* 5. DOM ELEMENTS */
 
 const elements = {
     area: document.getElementById("reactionArea"),
@@ -219,35 +234,55 @@ const elements = {
 };
 
 
-/* 6. DOM RENDERING Only responsible for displaying state */
+/* 6. DOM RENDERING */
 
 function setDisplay(mode, heading, message, emoji) {
+    if (!elements.area) return;
+
     elements.area.className = "reaction-area " + mode;
 
-    elements.title.textContent = heading;
-    elements.description.textContent = message;
-    elements.icon.textContent = emoji;
+    if (elements.title) {
+        elements.title.textContent = heading;
+    }
+
+    if (elements.description) {
+        elements.description.textContent = message;
+    }
+
+    if (elements.icon) {
+        elements.icon.textContent = emoji;
+    }
 }
 
 function renderStats() {
     const stats = calculateStats(gameState.reactionTimes);
 
-    elements.best.textContent =
-        stats.best !== null ? `${stats.best} ms` : "—";
+    if (elements.best) {
+        elements.best.textContent =
+            stats.best !== null ? `${stats.best} ms` : "—";
+    }
 
-    elements.average.textContent =
-        stats.average !== null ? `${stats.average} ms` : "—";
+    if (elements.average) {
+        elements.average.textContent =
+            stats.average !== null ? `${stats.average} ms` : "—";
+    }
 
-    elements.falseClicks.textContent =
-        gameState.falseClicks;
+    if (elements.falseClicks) {
+        elements.falseClicks.textContent =
+            gameState.falseClicks;
+    }
 
     const personalBest = getPersonalBest();
 
-    elements.personalBest.textContent =
-        personalBest !== null ? `${personalBest} ms` : "—";
+    if (elements.personalBest) {
+        elements.personalBest.textContent =
+            personalBest !== null ? `${personalBest} ms` : "—";
+    }
 }
 
 function renderRound() {
+    if (!elements.round) return;
+
     elements.round.textContent =
         `ATTEMPT ${gameState.round} / ${CONFIG.totalRounds}`;
 }
@@ -263,6 +298,8 @@ function renderProgress() {
 }
 
 function renderAttemptHistory() {
+    if (!elements.attemptList) return;
+
     elements.attemptList.replaceChildren();
 
     gameState.attempts.forEach(attempt => {
@@ -295,8 +332,10 @@ function renderRecordHistory() {
 
     if (!savedRecords.length) {
         const empty = document.createElement("p");
+
         empty.className = "attempt-name";
         empty.textContent = "No saved records yet.";
+
         elements.recordHistory.appendChild(empty);
         return;
     }
@@ -307,15 +346,16 @@ function renderRecordHistory() {
 
         const name = document.createElement("span");
         name.className = "attempt-name";
-        name.textContent = `#${index + 1} · ${new Date(
-            record.date
-        ).toLocaleDateString()}`;
+
+        name.textContent =
+            `#${index + 1} · ${new Date(record.date).toLocaleDateString()}`;
 
         const result = document.createElement("span");
         result.className = "attempt-time";
         result.textContent = `${record.best} ms`;
 
         row.append(name, result);
+
         elements.recordHistory.appendChild(row);
     });
 }
@@ -323,22 +363,32 @@ function renderRecordHistory() {
 function renderResults() {
     const stats = calculateStats(gameState.reactionTimes);
 
-    elements.finalBest.textContent =
-        stats.best !== null ? `${stats.best} ms` : "N/A";
+    if (elements.finalBest) {
+        elements.finalBest.textContent =
+            stats.best !== null ? `${stats.best} ms` : "N/A";
+    }
 
-    elements.finalAverage.textContent =
-        stats.average !== null ? `${stats.average} ms` : "N/A";
+    if (elements.finalAverage) {
+        elements.finalAverage.textContent =
+            stats.average !== null ? `${stats.average} ms` : "N/A";
+    }
 
-    elements.successful.textContent =
-        `${stats.successful} / ${CONFIG.totalRounds}`;
+    if (elements.successful) {
+        elements.successful.textContent =
+            `${stats.successful} / ${CONFIG.totalRounds}`;
+    }
 
-    elements.finalFalse.textContent =
-        gameState.falseClicks;
+    if (elements.finalFalse) {
+        elements.finalFalse.textContent =
+            gameState.falseClicks;
+    }
 
     const personalBest = getPersonalBest();
 
-    elements.finalPersonalBest.textContent =
-        personalBest !== null ? `${personalBest} ms` : "N/A";
+    if (elements.finalPersonalBest) {
+        elements.finalPersonalBest.textContent =
+            personalBest !== null ? `${personalBest} ms` : "N/A";
+    }
 
     renderAttemptHistory();
     renderRecordHistory();
@@ -350,6 +400,9 @@ function renderResults() {
 function clearTimers() {
     clearTimeout(delayTimer);
     clearTimeout(nextTimer);
+
+    delayTimer = null;
+    nextTimer = null;
 }
 
 function resetTest() {
@@ -361,10 +414,17 @@ function resetTest() {
         bar.className = "";
     });
 
-    elements.gameScreen.classList.remove("hidden");
-    elements.resultsScreen.classList.remove("show");
+    if (elements.gameScreen) {
+        elements.gameScreen.classList.remove("hidden");
+    }
 
-    elements.startBtn.classList.remove("hidden");
+    if (elements.resultsScreen) {
+        elements.resultsScreen.classList.remove("show");
+    }
+
+    if (elements.startBtn) {
+        elements.startBtn.classList.remove("hidden");
+    }
 
     renderStats();
     renderRound();
@@ -379,7 +439,16 @@ function resetTest() {
 
 function startTest() {
     resetTest();
-    elements.startBtn.classList.add("hidden");
+
+    if (elements.startBtn) {
+        elements.startBtn.classList.add("hidden");
+    }
+
+    // Move keyboard focus to the reaction area.
+    // The area must have tabindex="0" in index.html.
+    if (elements.area) {
+        elements.area.focus();
+    }
 
     nextRound();
 }
@@ -422,6 +491,7 @@ function nextRound() {
 function handleReaction() {
     if (gameState.status === "waiting") {
         clearTimeout(delayTimer);
+        delayTimer = null;
 
         recordFalseClick();
 
@@ -473,39 +543,66 @@ function showResults() {
 
     saveSessionRecord();
 
-    elements.gameScreen.classList.add("hidden");
-    elements.resultsScreen.classList.add("show");
+    if (elements.gameScreen) {
+        elements.gameScreen.classList.add("hidden");
+    }
+
+    if (elements.resultsScreen) {
+        elements.resultsScreen.classList.add("show");
+    }
 
     renderStats();
     renderResults();
+
+    // Move focus to results heading if available.
+    const resultsHeading =
+        elements.resultsScreen?.querySelector("h1, h2");
+
+    if (resultsHeading) {
+        if (!resultsHeading.hasAttribute("tabindex")) {
+            resultsHeading.setAttribute("tabindex", "-1");
+        }
+
+        resultsHeading.focus();
+    }
 }
 
 
-/* 8. ACCESSIBILITY & EVENT LISTENERS */
+/*  8. ACCESSIBILITY & EVENT LISTENERS */
 
 // Mouse and touch interaction
-elements.area.addEventListener("click", handleReaction);
+if (elements.area) {
+    elements.area.addEventListener("click", handleReaction);
 
-// Keyboard activation when reaction area is focused
-elements.area.addEventListener("keydown", event => {
-    if (event.repeat) return;
+    // Keyboard activation
+    elements.area.addEventListener("keydown", event => {
+        if (event.repeat) return;
 
-    if (event.code === "Space" || event.code === "Enter") {
-        event.preventDefault();
-        handleReaction();
-    }
-});
+        if (
+            event.code === "Space" ||
+            event.code === "Enter"
+        ) {
+            event.preventDefault();
+            handleReaction();
+        }
+    });
+}
 
-// Prevent accidental scrolling with Space when the
-// game area is focused. Native buttons retain their behavior.
-elements.startBtn.addEventListener("click", startTest);
-elements.restartBtn.addEventListener("click", startTest);
+// Start and restart buttons
+if (elements.startBtn) {
+    elements.startBtn.addEventListener("click", startTest);
+}
+
+if (elements.restartBtn) {
+    elements.restartBtn.addEventListener("click", startTest);
+}
 
 
 /* 9. INITIALIZATION */
 
 function initializeApp() {
     resetTest();
+
     renderRecordHistory();
 }
 
